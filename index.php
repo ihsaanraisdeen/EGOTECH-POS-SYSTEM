@@ -18,13 +18,14 @@ if (!isset($_SESSION['user'])) {
     <strong>EGOTECHWORLD POS</strong>
     <span><?php echo $_SESSION['user']['name']; ?></span>
     <a href="dashboard.php">Dashboard</a>
+    <a href="account.php">My Account</a>
     <a href="products.php">Manage Products</a>
     <a href="reports.php">Reports</a>
     <?php if ($_SESSION['user']['role'] === 'admin') { ?>
       <a href="users.php">Manage Users</a>
     <?php } ?>
     <button onclick="logout()" style="margin-left:auto;">Logout</button>
-  </nav>
+</nav>
 
   <div class="container">
     <h1>New Sale</h1>

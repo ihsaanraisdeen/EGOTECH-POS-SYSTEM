@@ -84,6 +84,7 @@ document.getElementById('receiptContent').innerHTML = `
     Point of Sale Receipt
   </div>
   <div class="line"></div>
+   ${sale.status === 'voided' ? '<div class="center"><strong>*** VOIDED ***</strong></div>' : ''}
   Receipt No: ${receiptNo}<br>
   Date: ${sale.created_at}<br>
   Cashier: ${sale.cashier_name}<br>

@@ -11,25 +11,20 @@ if (!isset($_SESSION['user'])) {
 $today = date('Y-m-d');
 $startDate = date('Y-m-d', strtotime('-6 days'));
 
-// Today's sales total + number of transactions
-$stmt = $pdo->prepare("SELECT COALESCE(SUM(total_amount),0) AS total, COUNT(*) AS cnt FROM sales WHERE DATE(created_at) = ?");
+$stmt = $pdo->prepare("SELECT COALESCE(SUM(total_amount),0) AS total, COUNT(*) AS cnt FROM sales WHERE DATE(created_at) = ? AND status = 'completed'");
 $stmt->execute([$today]);
 $todaySales = $stmt->fetch(PDO::FETCH_ASSOC);
 
-// Items sold today
-$stmt = $pdo->prepare("SELECT COALESCE(SUM(si.quantity),0) FROM sale_items si JOIN sales s ON si.sale_id = s.id WHERE DATE(s.created_at) = ?");
+$stmt = $pdo->prepare("SELECT COALESCE(SUM(si.quantity),0) FROM sale_items si JOIN sales s ON si.sale_id = s.id WHERE DATE(s.created_at) = ? AND s.status = 'completed'");
 $stmt->execute([$today]);
 $itemsSold = $stmt->fetchColumn();
 
-// Low stock count
 $lowStock = $pdo->query("SELECT COUNT(*) FROM products WHERE stock_qty <= reorder_level")->fetchColumn();
 
-// Last 7 days sales
-$stmt = $pdo->prepare("SELECT DATE(created_at) AS day, SUM(total_amount) AS total FROM sales WHERE DATE(created_at) >= ? GROUP BY DATE(created_at)");
+$stmt = $pdo->prepare("SELECT DATE(created_at) AS day, SUM(total_amount) AS total FROM sales WHERE DATE(created_at) >= ? AND status = 'completed' GROUP BY DATE(created_at)");
 $stmt->execute([$startDate]);
-$rows = $stmt->fetchAll(PDO::FETCH_KEY_PAIR); // ['2026-10-12' => '1500.00', ...]
+$rows = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
 
-// Fill missing days with 0 so the chart always shows 7 days
 $trend = [];
 for ($i = 6; $i >= 0; $i--) {
     $day = date('Y-m-d', strtotime("-$i days"));

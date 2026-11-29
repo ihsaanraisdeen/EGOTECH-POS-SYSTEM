@@ -4,6 +4,7 @@ if (!isset($_SESSION['user'])) {
     header('Location: login.php');
     exit;
 }
+$isAdmin = $_SESSION['user']['role'] === 'admin';
 ?>
 <!DOCTYPE html>
 <html>
@@ -16,8 +17,8 @@ if (!isset($_SESSION['user'])) {
 <body>
   <nav>
     <strong>EGOTECHWORLD POS</strong>
-    <a href="index.php">Back to POS</a>
     <a href="dashboard.php">Dashboard</a>
+    <a href="index.php">Back to POS</a>
   </nav>
 
   <div class="container">
@@ -36,8 +37,17 @@ if (!isset($_SESSION['user'])) {
 
     <h2>Transactions</h2>
     <div id="salesList"></div>
-<footer>EGOTECHWORLD POS v1.0 &nbsp;|&nbsp; © 2026 <strong>EGOTECHWORLD (PVT) LTD</strong></footer>
+  </div>
+
+  <footer>EGOTECHWORLD POS v1.0 &nbsp;|&nbsp; © 2026 <strong>EGOTECHWORLD (PVT) LTD</strong></footer>
+
   <script>
+    const isAdmin = <?php echo $isAdmin ? 'true' : 'false'; ?>;
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    }
+
     document.getElementById('reportDate').valueAsDate = new Date();
 
     function loadReport() {
@@ -46,16 +56,51 @@ if (!isset($_SESSION['user'])) {
         .then(res => res.json())
         .then(data => {
           document.getElementById('summary').textContent =
-            `Total Revenue: Rs. ${parseFloat(data.total_revenue).toFixed(2)} | Transactions: ${data.total_transactions}`;
+            `Total Revenue: Rs. ${parseFloat(data.total_revenue).toFixed(2)} | Transactions: ${data.total_transactions} | Voided: ${data.voided_count}`;
 
           document.getElementById('bestSellers').innerHTML = data.best_sellers.map(b => `
-            <div>${b.name} — Sold: ${b.total_qty} | Revenue: Rs.${parseFloat(b.total_revenue).toFixed(2)}</div>
+            <div>${esc(b.name)} — Sold: ${b.total_qty} | Revenue: Rs.${parseFloat(b.total_revenue).toFixed(2)}</div>
           `).join('') || '<p>No sales yet.</p>';
 
-          document.getElementById('salesList').innerHTML = data.sales.map(s => `
-            <div>Sale #${s.id} — ${s.cashier_name} — Rs.${s.total_amount} (${s.payment_method}) — ${s.created_at}</div>
-          `).join('') || '<p>No transactions for this date.</p>';
+          document.getElementById('salesList').innerHTML = data.sales.map(s => {
+            const voided = s.status === 'voided';
+            return `
+              <div class="product-row" style="${voided ? 'opacity:0.65;' : ''}">
+                <div>
+                  Sale #${s.id} — ${esc(s.cashier_name)} — Rs.${s.total_amount} (${s.payment_method}) — ${s.created_at}
+                  ${voided ? `<br><strong style="color:#c0392b;">VOIDED</strong> — ${esc(s.void_reason)}` : ''}
+                </div>
+                <div class="actions">
+                  <button onclick="window.open('receipt.php?sale_id=${s.id}', '_blank')">Receipt</button>
+                  ${isAdmin && !voided ? `<button onclick="voidSale(${s.id})">Void</button>` : ''}
+                </div>
+              </div>`;
+          }).join('') || '<p>No transactions for this date.</p>';
         });
+    }
+
+    function voidSale(id) {
+      const reason = prompt('Reason for voiding Sale #' + id + ':');
+      if (reason === null) return;
+      if (reason.trim() === '') {
+        alert('A reason is required.');
+        return;
+      }
+      if (!confirm('Void Sale #' + id + '? The stock will be returned.')) return;
+
+      fetch('api/sale_void.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sale_id: id, reason: reason })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (!data.success) {
+          alert(data.error);
+          return;
+        }
+        loadReport();
+      });
     }
 
     loadReport();

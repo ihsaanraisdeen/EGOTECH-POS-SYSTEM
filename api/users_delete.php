@@ -44,6 +44,13 @@ if ($check->fetchColumn() > 0) {
     echo json_encode(['success' => false, 'error' => 'Cannot delete: this user has sales history.']);
     exit;
 }
+$check = $pdo->prepare("SELECT COUNT(*) FROM stock_adjustments WHERE adjusted_by = ?");
+$check->execute([$id]);
+if ($check->fetchColumn() > 0) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'error' => 'Cannot delete: this user has stock adjustment history.']);
+    exit;
+}
 
 $stmt = $pdo->prepare("DELETE FROM users WHERE id = ?");
 $stmt->execute([$id]);

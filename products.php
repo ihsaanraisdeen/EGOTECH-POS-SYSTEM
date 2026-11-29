@@ -123,7 +123,6 @@ if (!isset($_SESSION['user'])) {
                     <select id="editCategory-${p.id}">${categoryOptions(p.category_id)}</select>
                     <input id="editPrice-${p.id}" type="number" step="0.01" value="${p.price}">
                     <input id="editCost-${p.id}" type="number" step="0.01" value="${p.cost_price}">
-                    <input id="editStock-${p.id}" type="number" value="${p.stock_qty}">
                     <input id="editReorder-${p.id}" type="number" value="${p.reorder_level}">
                     <input id="editBarcode-${p.id}" value="${p.barcode || ''}">
                   </div>
@@ -167,7 +166,6 @@ if (!isset($_SESSION['user'])) {
         category_id: document.getElementById(`editCategory-${id}`).value,
         price: document.getElementById(`editPrice-${id}`).value,
         cost_price: document.getElementById(`editCost-${id}`).value,
-        stock_qty: document.getElementById(`editStock-${id}`).value,
         reorder_level: document.getElementById(`editReorder-${id}`).value,
         barcode: document.getElementById(`editBarcode-${id}`).value
       };

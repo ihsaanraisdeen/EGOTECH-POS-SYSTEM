@@ -1,6 +1,7 @@
 <?php
 session_start();
 require '../config/db.php';
+header('Content-Type: application/json');
 
 if (!isset($_SESSION['user'])) {
     http_response_code(401);
@@ -23,9 +24,10 @@ $total = max(0, $subtotal - $discount_amount);
 try {
     $pdo->beginTransaction();
 
-    // Check stock availability BEFORE making any changes
+    // Check stock AND read each product's current cost price (row is locked until commit)
+    $costs = [];
     foreach ($cart as $item) {
-        $checkStmt = $pdo->prepare("SELECT name, stock_qty FROM products WHERE id = ?");
+        $checkStmt = $pdo->prepare("SELECT name, stock_qty, cost_price FROM products WHERE id = ? FOR UPDATE");
         $checkStmt->execute([$item['product_id']]);
         $product = $checkStmt->fetch(PDO::FETCH_ASSOC);
 
@@ -38,17 +40,18 @@ try {
             ]);
             exit;
         }
+        $costs[$item['product_id']] = $product['cost_price'];
     }
 
     $stmt = $pdo->prepare("INSERT INTO sales (cashier_id, total_amount, payment_method, paid_amount, discount_amount) VALUES (?, ?, ?, ?, ?)");
-$stmt->execute([$cashier_id, $total, $payment_method, $paid_amount, $discount_amount]);
+    $stmt->execute([$cashier_id, $total, $payment_method, $paid_amount, $discount_amount]);
     $sale_id = $pdo->lastInsertId();
 
     foreach ($cart as $item) {
-        $subtotal = $item['quantity'] * $item['unit_price'];
+        $line = $item['quantity'] * $item['unit_price'];
 
-        $stmt = $pdo->prepare("INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, subtotal) VALUES (?, ?, ?, ?, ?)");
-        $stmt->execute([$sale_id, $item['product_id'], $item['quantity'], $item['unit_price'], $subtotal]);
+        $stmt = $pdo->prepare("INSERT INTO sale_items (sale_id, product_id, quantity, unit_price, subtotal, cost_price) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$sale_id, $item['product_id'], $item['quantity'], $item['unit_price'], $line, $costs[$item['product_id']]]);
 
         $stmt = $pdo->prepare("UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?");
         $stmt->execute([$item['quantity'], $item['product_id']]);
@@ -57,12 +60,12 @@ $stmt->execute([$cashier_id, $total, $payment_method, $paid_amount, $discount_am
     $pdo->commit();
 
     $change = $paid_amount !== null ? $paid_amount - $total : null;
-
-    header('Content-Type: application/json');
     echo json_encode(['success' => true, 'sale_id' => $sale_id, 'total' => $total, 'change' => $change]);
 
 } catch (Exception $e) {
-    $pdo->rollBack();
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
     http_response_code(500);
     echo json_encode(['success' => false, 'error' => $e->getMessage()]);
 }

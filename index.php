@@ -21,10 +21,11 @@ if (!isset($_SESSION['user'])) {
     <a href="account.php">My Account</a>
     <a href="products.php">Manage Products</a>
     <a href="reports.php">Reports</a>
-    <?php if ($_SESSION['user']['role'] === 'admin') { ?>
-  <a href="users.php">Manage Users</a>
-  <a href="stock.php">Stock</a>
-<?php } ?>
+       <?php if ($_SESSION['user']['role'] === 'admin') { ?>
+      <a href="users.php">Manage Users</a>
+      <a href="stock.php">Stock</a>
+      <a href="profit.php">Profit</a>
+    <?php } ?>
     <button onclick="logout()" style="margin-left:auto;">Logout</button>
 </nav>
 

@@ -34,7 +34,8 @@ if (!isset($_SESSION['user'])) {
     <h2>Add Product</h2>
     <div class="card">
       <input id="name" placeholder="Product name">
-      <select id="category_id"><option value="">No category</option></select>      <input id="price" type="number" step="0.01" placeholder="Selling price">
+      <select id="category_id"></select>
+      <input id="price" type="number" step="0.01" placeholder="Selling price">
       <input id="cost_price" type="number" step="0.01" placeholder="Cost price">
       <input id="stock_qty" type="number" placeholder="Initial stock quantity">
       <input id="reorder_level" type="number" placeholder="Reorder level" value="5">
@@ -43,8 +44,14 @@ if (!isset($_SESSION['user'])) {
       <button onclick="addProduct()">Add Product</button>
     </div>
 
-    <h2>Product List</h2>
+    <h2>Product List <span id="totalCount" style="font-weight:400; font-size:14px;"></span></h2>
+    <div class="card">
+      <input id="search" placeholder="Search by name or barcode" oninput="onSearchInput()" style="min-width:260px;">
+      <select id="filterCategory" onchange="onFilterChange()"></select>
+    </div>
+
     <div id="productList"></div>
+    <div id="pagination" style="margin-top:14px;"></div>
   </div>
 
   <footer>EGOTECHWORLD POS v1.0 &nbsp;|&nbsp; © 2026 <strong>EGOTECHWORLD (PVT) LTD</strong></footer>
@@ -52,22 +59,38 @@ if (!isset($_SESSION['user'])) {
   <script>
     let categories = [];
     let editingId = null;
+    let currentPage = 1;
+    let filterCategory = '';
+    let searchTimer = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    }
 
     function categoryOptions(selectedId) {
       return '<option value="">No category</option>' + categories.map(c =>
-        `<option value="${c.id}" ${c.id == selectedId ? 'selected' : ''}>${c.name}</option>`
+        `<option value="${c.id}" ${c.id == selectedId ? 'selected' : ''}>${esc(c.name)}</option>`
       ).join('');
     }
 
+    // ---------- Categories ----------
     function loadCategories() {
       return fetch('api/categories_get.php')
         .then(res => res.json())
         .then(data => {
           categories = data;
+
           document.getElementById('category_id').innerHTML = categoryOptions('');
+
+          document.getElementById('filterCategory').innerHTML =
+            '<option value="">All categories</option>' +
+            '<option value="none">Uncategorized</option>' +
+            data.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+          document.getElementById('filterCategory').value = filterCategory;
+
           document.getElementById('categoryList').innerHTML = data.length
             ? data.map(c => `
-                <span class="cat-chip">${c.name} (${c.product_count})
+                <span class="cat-chip">${esc(c.name)} (${c.product_count})
                   <button onclick="deleteCategory(${c.id})">x</button>
                 </span>`).join('')
             : '<p>No categories yet.</p>';
@@ -106,51 +129,100 @@ if (!isset($_SESSION['user'])) {
           alert(data.error);
           return;
         }
-        loadCategories();
+        if (String(filterCategory) === String(id)) filterCategory = '';
+        loadCategories().then(loadProducts);
       });
     }
 
+    // ---------- Search / filter / pages ----------
+    function onSearchInput() {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        currentPage = 1;
+        loadProducts();
+      }, 300);
+    }
+
+    function onFilterChange() {
+      filterCategory = document.getElementById('filterCategory').value;
+      currentPage = 1;
+      loadProducts();
+    }
+
+    function goToPage(p) {
+      currentPage = p;
+      editingId = null;
+      loadProducts();
+    }
+
+    function renderPagination(page, pages) {
+      const el = document.getElementById('pagination');
+      if (pages <= 1) {
+        el.innerHTML = '';
+        return;
+      }
+      el.innerHTML = `
+        <button onclick="goToPage(1)" ${page === 1 ? 'disabled' : ''}>« First</button>
+        <button onclick="goToPage(${page - 1})" ${page === 1 ? 'disabled' : ''}>‹ Prev</button>
+        <span style="margin:0 10px;">Page ${page} of ${pages}</span>
+        <button onclick="goToPage(${page + 1})" ${page === pages ? 'disabled' : ''}>Next ›</button>
+        <button onclick="goToPage(${pages})" ${page === pages ? 'disabled' : ''}>Last »</button>
+      `;
+    }
+
+    // ---------- Products ----------
     function loadProducts() {
-      fetch('api/products_get.php')
+      const params = new URLSearchParams({
+        q: document.getElementById('search').value,
+        category_id: filterCategory,
+        page: currentPage
+      });
+
+      fetch('api/products_list.php?' + params)
         .then(res => res.json())
-        .then(products => {
-          document.getElementById('productList').innerHTML = products.map(p => {
-            if (editingId === p.id) {
-              return `
-                <div class="product-row">
-                  <div>
-                    <input id="editName-${p.id}" value="${p.name}">
-                    <select id="editCategory-${p.id}">${categoryOptions(p.category_id)}</select>
-                    <input id="editPrice-${p.id}" type="number" step="0.01" value="${p.price}">
-                    <input id="editCost-${p.id}" type="number" step="0.01" value="${p.cost_price}">
-                    <input id="editReorder-${p.id}" type="number" value="${p.reorder_level}">
-                    <input id="editBarcode-${p.id}" value="${p.barcode || ''}">
-                  </div>
-                  <div class="actions">
-                    <button onclick="saveEdit(${p.id})">Save</button>
-                    <button onclick="cancelEdit()">Cancel</button>
-                  </div>
-                </div>
-              `;
-            }
-            return `
-              <div class="product-row">
-                <div>
-                  <strong>${p.name}</strong> (${p.category_name || 'Uncategorized'}) —
-                  Price: Rs.${p.price} | Stock: ${p.stock_qty} | Barcode: ${p.barcode || '-'}
-                </div>
-                <div class="actions">
-                  <button onclick="startEdit(${p.id})">Edit</button>
-                  <button onclick="deleteProduct(${p.id})">Delete</button>
-                </div>
-              </div>
-            `;
-          }).join('');
+        .then(d => {
+          currentPage = d.page;
+          document.getElementById('totalCount').textContent = `(${d.total} found)`;
+
+          document.getElementById('productList').innerHTML = d.products.length
+            ? d.products.map(p => {
+                if (editingId === Number(p.id)) {
+                  return `
+                    <div class="product-row">
+                      <div>
+                        <input id="editName-${p.id}" value="${esc(p.name)}">
+                        <select id="editCategory-${p.id}">${categoryOptions(p.category_id)}</select>
+                        <input id="editPrice-${p.id}" type="number" step="0.01" value="${p.price}">
+                        <input id="editCost-${p.id}" type="number" step="0.01" value="${p.cost_price}">
+                        <input id="editReorder-${p.id}" type="number" value="${p.reorder_level}">
+                        <input id="editBarcode-${p.id}" value="${esc(p.barcode)}">
+                      </div>
+                      <div class="actions">
+                        <button onclick="saveEdit(${p.id})">Save</button>
+                        <button onclick="cancelEdit()">Cancel</button>
+                      </div>
+                    </div>`;
+                }
+                return `
+                  <div class="product-row">
+                    <div>
+                      <strong>${esc(p.name)}</strong> (${esc(p.category_name) || 'Uncategorized'}) —
+                      Price: Rs.${p.price} | Stock: ${p.stock_qty} | Barcode: ${esc(p.barcode) || '-'}
+                    </div>
+                    <div class="actions">
+                      <button onclick="startEdit(${p.id})">Edit</button>
+                      <button onclick="deleteProduct(${p.id})">Delete</button>
+                    </div>
+                  </div>`;
+              }).join('')
+            : '<p>No products found.</p>';
+
+          renderPagination(d.page, d.pages);
         });
     }
 
     function startEdit(id) {
-      editingId = id;
+      editingId = Number(id);
       loadProducts();
     }
 
@@ -230,7 +302,7 @@ if (!isset($_SESSION['user'])) {
 
     loadCategories().then(loadProducts);
 
-    // Refresh the list every 5 seconds, but NOT while you are editing a row
+    // Refresh every 5 seconds, but not while a row is being edited
     setInterval(() => {
       if (editingId === null) loadProducts();
     }, 5000);
